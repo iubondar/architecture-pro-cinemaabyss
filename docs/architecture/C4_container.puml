@@ -1,0 +1,134 @@
+@startuml Microservices C4 Container
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_TOP_DOWN()
+
+title Container diagram for Cinema abyss System to-be state
+
+Person(user, User, "Пользователь онлайн-кинотеатра Кинобездна")
+
+System_Boundary(c1, "Smart Home Platform") {
+    ' Интерфейс
+    Container(spa, "Single-Page App", "JavaScript, Vue", "Веб-приложение для браузеров")
+    Container(mobile_app, "Mobile App", "Swift / Kotlin, KMM", "Мобильные приложения")
+    Container(smart_tv, "Smart TV app", "JS / HTML5, React TV", "Smart TV приложение")
+    
+    ' API gateway
+    Container(api_gateway, "API gateway", "Go, Kong, Docker Container", "Роутинг запросов, проброс авторизационных заголовков")
+    
+    ' Backend-for-frontend
+    Container(spa_BFF, "BFF for SPA", "Go, Docker Container", "Передаёт команды в сервисы, формирует ответ")
+    Container(mobile_BFF, "BFF for mobile", "Go, Docker Container", "Передаёт команды в сервисы, формирует ответ")
+    Container(smart_tv_BFF, "BFF for smart TV", "Go, Docker Container", "Передаёт команды в сервисы, формирует ответ")
+    
+    ' Шина данных
+    ContainerQueue(databus, "Databus", "Kafka", "Шина данных для общения сервисов")
+
+    ' Core-сервисы
+    ' Пользователи
+    Container(user_service, "User service", "Go, Docker Container", "Сервис управления пользователями")
+    ContainerDb(user_db, "Users DB", "PostgreSQL, Docker Container", "Хранение пользователей, аутентификация и авторизация")
+
+    ' Фильмы
+    Container(movie_service, "Movie service", "Go, Docker Container", "Сервис управления метаданными фильмов, жанрами, рейтингами")
+    ContainerDb(movie_db, "Movie DB", "PostgreSQL, Docker Container", "Хранит данные по фильмам и жанрам")
+    ContainerDb(ratings_db, "Ratings DB", "Cassandra, Docker Container", "Хранит данные по рейтингам")
+    ContainerDb(movie_cache, "Movie cache", "ValKey, Docker Container", "Кешированные данные (топы, пользовательские данные, ...)")
+    Container(movie_search, "Movie search engine", "Elasticsearch, Docker Container", "Поиск по фильмам, жанрам, рейтингу, ...")
+
+    ' Платежи
+    Container(payment_service, "Payment service", "Go, Docker Container", "Сервис платежей")
+    ContainerDb(payment_db, "Payment DB", "PostgreSQL", "Хранит данные о текущем статусе платежа")
+    ContainerDb(payment_history_db, "Payment history DB", "Clickhouse", "Хранит историю платежей и агрегаты для аналитики")
+
+    ' Подписки
+    Container(subscriptions_service, "Subscriptions service", "Go, Docker Container", "Сервис подписок")
+    ContainerDb(subscriptions_db, "Subscriptions DB", "PostgreSQL", "Хранит данные о подписках и разовых покупках фильмов")
+
+    ' Рекомендации
+    Container(recomendations_service, "Recomendations service", "Go, Docker Container", "Сервис рекомендаций")
+    ContainerDb(recomendations_cache, "Recommendations cache", "ValKey", "Хранит рекомендации для пользователя")
+
+    ' Gateway для работы с партнёрами (проверка оплаты получение ссылок на контент)
+    Container(content_gateway, "Content gateway", "Go, Docker Container", "Шлюз для работы с партнёрами")
+    Container(content_gateway_db, "Content gateway", "PostgreSQL", "Метаданные по доступности фильмов у партнёров")
+    ContainerDb(content_gateway_cache, "Content gateway cache", "ValKey", "Кеширует метаданные по доступности фильмов у партнёров")
+}
+
+' Шины данных
+ContainerQueue_Ext(recom_databus, "Recommendations databus", "RabbitMQ", "Шина данных для общения с рекомендательной системой")
+ContainerQueue_Ext(payment_databus, "Payment databus", "Kafka", "Шина данных для общения с платёжной системой")
+
+' Внешние системы
+System_Ext(recommendations_ext, "Recommendations")
+System_Ext(payments_ext, "Payments")
+
+' --- Связи ---
+' Пользователь
+Rel(user, spa, "Uses", "HTTPS via browser")
+Rel(user, mobile_app, "Uses")
+Rel(user, smart_tv, "Uses", "HTTPS via Smart TV")
+
+' Frontend
+Rel(spa, api_gateway, "Uses", "HTTPS / REST")
+Rel(mobile_app, api_gateway, "Uses", "HTTPS / REST")
+Rel(smart_tv, api_gateway, "Uses", "HTTPS / REST")
+
+' BFF
+Rel_Back(api_gateway, spa_BFF, "Delivers")
+Rel_Back(api_gateway, mobile_BFF, "Delivers")
+Rel_Back(api_gateway, smart_tv_BFF, "Delivers")
+
+Rel(spa_BFF, user_service, "Регистрация, аутентификация, авторизация", "HTTPS / REST")
+Rel(spa_BFF, movie_service, "Поиск по фильмам, списки фильмов", "HTTPS / REST")
+Rel(spa_BFF, recomendations_service, "Рекомендации, персональные подборки", "HTTPS / REST")
+Rel(spa_BFF, subscriptions_service, "Покупка и продление подписок и разовых покупок", "HTTPS / REST")
+Rel(spa_BFF, payment_service, "Оплата покупок", "HTTPS / REST")
+Rel(spa_BFF, content_gateway, "Получение ссылок на стриминг контента", "HTTPS / REST")
+
+Rel(mobile_BFF, user_service, "Регистрация, аутентификация, авторизация", "HTTPS / REST")
+Rel(mobile_BFF, movie_service, "Поиск по фильмам, списки фильмов", "HTTPS / REST")
+Rel(mobile_BFF, recomendations_service, "Рекомендации, персональные подборки", "HTTPS / REST")
+Rel(mobile_BFF, subscriptions_service, "Покупка и продление подписок и разовых покупок", "HTTPS / REST")
+Rel(mobile_BFF, payment_service, "Оплата покупок", "HTTPS / REST")
+Rel(mobile_BFF, content_gateway, "Получение ссылок на стриминг контента", "HTTPS / REST")
+
+Rel(smart_tv_BFF, user_service, "Регистрация, аутентификация, авторизация", "HTTPS / REST")
+Rel(smart_tv_BFF, movie_service, "Поиск по фильмам, списки фильмов", "HTTPS / REST")
+Rel(smart_tv_BFF, recomendations_service, "Рекомендации, персональные подборки", "HTTPS / REST")
+Rel(smart_tv_BFF, subscriptions_service, "Покупка и продление подписок и разовых покупок", "HTTPS / REST")
+Rel(smart_tv_BFF, payment_service, "Оплата покупок", "HTTPS / REST")
+Rel(smart_tv_BFF, content_gateway, "Получение ссылок на стриминг контента", "HTTPS / REST")
+
+' Core-сервисы
+' Пользователи
+Rel(user_service, user_db, "Reads from and writes to", "sync")
+
+' Фильмы
+Rel(movie_service, movie_db, "Reads from and writes to", "sync")
+Rel(movie_service, ratings_db, "Reads from and writes to", "sync")
+Rel(movie_service, movie_cache, "Reads from and writes to", "sync")
+Rel(movie_service, movie_search, "Make search queries", "sync")
+Rel(movie_service, recom_databus, "События о просмотре, выставлении рейтинга, ...", "async")
+
+' Платежи
+Rel(payment_service, payment_db, "Reads from and writes to", "sync")
+Rel(payment_service, payment_history_db, "Writes to", "sync")
+Rel(payment_service, payment_databus, "Команды создания, смены статуса платежа, ...", "async")
+Rel_Back(payments_ext, payment_databus, "События об изменении ЖЦ платежа", "async")
+Rel_Back(payment_databus, payment_service, "Читает события об изменении ЖЦ платежа", "async")
+
+' Подписки
+Rel(subscriptions_service, subscriptions_db, "Reads from and writes to", "sync")
+Rel(subscriptions_service, recom_databus, "События о начале, возобновлении, остановке подписки, разовой покупке", "async")
+
+' Рекомендации
+Rel(recomendations_service, recomendations_cache, "Reads from and writes to", "sync")
+Rel(recomendations_service, recommendations_ext, "Забирает готовые подборки", "sync")
+Rel_Back(recommendations_ext, recom_databus, "Уведомление о готовых подборках", "async")
+
+' Gateway для работы с партнёрами (проверка оплаты получение ссылок на контент)
+Rel(content_gateway, content_gateway_db, "Reads from and writes to", "sync")
+Rel(content_gateway, content_gateway_cache, "Reads from and writes to", "sync")
+
+@enduml
